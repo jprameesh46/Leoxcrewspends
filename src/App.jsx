@@ -5,12 +5,11 @@ import {
   Moon,
   Users,
   Lock,
+  LogOut,
   SlidersHorizontal,
   Calculator,
   Store,
-  Wallet,
   Trophy,
-  Share2,
 } from 'lucide-react';
 import { useCrewStore } from './hooks/useCrewStore';
 import { SmartQuickBar } from './components/SmartQuickBar';
@@ -18,9 +17,7 @@ import { ExpenseForm } from './components/ExpenseForm';
 import { SpendingOverview } from './components/SpendingOverview';
 import { ExpenseFeed } from './components/ExpenseFeed';
 import { ShopTabsView } from './components/ShopTabsView';
-import { WalletsGoalsView } from './components/WalletsGoalsView';
 import { CrewBoardView } from './components/CrewBoardView';
-import { RecapCardView } from './components/RecapCardView';
 import { CrewModal } from './components/CrewModal';
 import { CloudSyncModal } from './components/CloudSyncModal';
 import { PinPromptModal } from './components/PinPromptModal';
@@ -32,9 +29,7 @@ const THEME_KEY = 'spendcrew_theme_v1';
 const NAV_TABS = [
   { id: 'track', label: 'Track', icon: Calculator },
   { id: 'tabs', label: 'Shop Tabs', icon: Store },
-  { id: 'wallets', label: 'Wallets & Goals', icon: Wallet },
   { id: 'crew', label: 'Crew & Spots', icon: Trophy },
-  { id: 'recap', label: 'Recap & App', icon: Share2 },
 ];
 
 export default function App() {
@@ -58,7 +53,6 @@ export default function App() {
   const [pinTarget, setPinTarget] = useState(null);
   const [unlockedIds, setUnlockedIds] = useState(() => new Set());
   const [toast, setToast] = useState(null);
-  const [installPrompt, setInstallPrompt] = useState(null);
 
   useEffect(() => {
     document.documentElement.setAttribute('data-theme', theme);
@@ -68,15 +62,6 @@ export default function App() {
       // ignore
     }
   }, [theme]);
-
-  useEffect(() => {
-    const handler = (e) => {
-      e.preventDefault();
-      setInstallPrompt(e);
-    };
-    window.addEventListener('beforeinstallprompt', handler);
-    return () => window.removeEventListener('beforeinstallprompt', handler);
-  }, []);
 
   const showToast = useCallback((message, undoItem = null) => {
     setToast({ message, undoItem, ts: Date.now() });
@@ -112,17 +97,32 @@ export default function App() {
 
   const handleSelectMember = useCallback(
     (member) => {
-      if (!member || member.id === store.activeMemberId) return;
+      if (!member) return;
       if (member.pin && !unlockedIds.has(member.id)) {
         setPinTarget(member);
         return;
       }
+      if (member.id === store.activeMemberId) return;
       setEditingExpense(null);
       setPrefillPlace('');
       store.setActiveMemberId(member.id);
     },
     [store, unlockedIds]
   );
+
+  const handleSwitchProfile = useCallback(() => {
+    if (store.activeMember?.id) {
+      setUnlockedIds((prev) => {
+        if (!prev.has(store.activeMember.id)) return prev;
+        const next = new Set(prev);
+        next.delete(store.activeMember.id);
+        return next;
+      });
+    }
+    setEditingExpense(null);
+    setPrefillPlace('');
+    store.logoutMember();
+  }, [store]);
 
   const handlePinUnlocked = (memberId) => {
     setUnlockedIds((prev) => {
@@ -172,16 +172,8 @@ export default function App() {
     setToast(null);
   };
 
-  const handleInstallApp = async () => {
-    if (!installPrompt) return;
-    installPrompt.prompt();
-    try {
-      await installPrompt.userChoice;
-    } catch {
-      // ignore
-    }
-    setInstallPrompt(null);
-  };
+  const isLockedProfile = Boolean(store.activeMember?.pin && !unlockedIds.has(store.activeMember.id));
+  const showWelcome = !store.activeMember || isLockedProfile;
 
   const syncLabel =
     store.syncMode === 'cloud'
@@ -239,7 +231,7 @@ export default function App() {
         </div>
       </header>
 
-      {store.members.length > 0 && (
+      {store.members.length > 0 && !showWelcome && (
         <nav className="crew-strip-wrap" aria-label="Switch friend profile">
           <div className="crew-strip">
             <span className="crew-label">Crew ({store.members.length})</span>
@@ -276,12 +268,19 @@ export default function App() {
       )}
 
       <main className="main-container">
-        {!store.activeMember ? (
+        {showWelcome ? (
           <WelcomeSetup
+            members={store.members}
             syncMode={store.syncMode}
-            onCreateFirstMember={async (data) => {
+            onSelectMember={handleSelectMember}
+            onCreateMember={async (data) => {
               const created = await store.addMember(data);
-              if (created) showToast(`Welcome, ${created.name}!`);
+              if (created) {
+                if (created.pin) {
+                  setUnlockedIds((prev) => new Set(prev).add(created.id));
+                }
+                showToast(`Welcome, ${created.name}!`);
+              }
             }}
             onOpenCloudSync={() => setSyncModalOpen(true)}
           />
@@ -314,6 +313,15 @@ export default function App() {
                 >
                   <SlidersHorizontal size={14} />
                   Profile &amp; Budget
+                </button>
+                <button
+                  type="button"
+                  className="btn-secondary"
+                  onClick={handleSwitchProfile}
+                  title="Switch or lock profile"
+                >
+                  <LogOut size={14} />
+                  Switch
                 </button>
               </div>
             </div>
@@ -417,29 +425,6 @@ export default function App() {
               />
             )}
 
-            {activeTab === 'wallets' && (
-              <WalletsGoalsView
-                activeMember={store.activeMember}
-                expenses={store.activeExpenses}
-                onUpdateWallets={async (patch) => {
-                  await store.updateWallets(patch);
-                  showToast('Wallet balance updated');
-                }}
-                onAddGoal={async (goalData) => {
-                  const created = await store.addGoal(goalData);
-                  if (created) showToast(`Created goal jar: ${created.title}`);
-                }}
-                onContributeGoal={async (goalId, delta) => {
-                  await store.contributeGoal(goalId, delta);
-                  showToast(`Added ${formatINR(delta)} to savings jar`);
-                }}
-                onDeleteGoal={async (goalId) => {
-                  await store.deleteGoal(goalId);
-                  showToast('Goal jar removed');
-                }}
-              />
-            )}
-
             {activeTab === 'crew' && (
               <CrewBoardView
                 members={store.members}
@@ -458,14 +443,6 @@ export default function App() {
               />
             )}
 
-            {activeTab === 'recap' && (
-              <RecapCardView
-                activeMember={store.activeMember}
-                expenses={store.activeExpenses}
-                installPrompt={installPrompt}
-                onInstallApp={handleInstallApp}
-              />
-            )}
           </>
         )}
       </main>

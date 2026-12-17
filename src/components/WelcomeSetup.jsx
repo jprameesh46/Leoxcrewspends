@@ -1,33 +1,31 @@
 import { useState } from 'react';
-import { UserPlus, Lock, Cloud, Sparkles } from 'lucide-react';
+import { UserPlus, Cloud, Store, Wallet, Sparkles } from 'lucide-react';
 import { AVATAR_COLORS } from '../data/defaults';
 
-export function WelcomeSetup({
-  members = [],
-  syncMode,
-  onSelectMember,
-  onCreateMember,
-  onOpenCloudSync,
-}) {
-  const [showCreate, setShowCreate] = useState(members.length === 0);
+export function WelcomeSetup({ syncMode, onCreateFirstMember, onOpenCloudSync }) {
   const [name, setName] = useState('');
-  const [color, setColor] = useState(AVATAR_COLORS[members.length % AVATAR_COLORS.length]);
+  const [color, setColor] = useState(AVATAR_COLORS[0]);
   const [dailyBudget, setDailyBudget] = useState('300');
+  const [monthlyBudget, setMonthlyBudget] = useState('8000');
+  const [upiStarting, setUpiStarting] = useState('');
+  const [cashStarting, setCashStarting] = useState('');
+  const [firstShop, setFirstShop] = useState('');
   const [pin, setPin] = useState('');
   const [submitting, setSubmitting] = useState(false);
-
-  const isFormVisible = members.length === 0 || showCreate;
 
   const handleSubmit = async (e) => {
     e.preventDefault();
     if (!name.trim()) return;
     setSubmitting(true);
     try {
-      await onCreateMember({
+      await onCreateFirstMember({
         name: name.trim(),
         color,
         dailyBudget: Number(dailyBudget) || 300,
-        monthlyBudget: (Number(dailyBudget) || 300) * 30,
+        monthlyBudget: Number(monthlyBudget) || 8000,
+        upiStarting: Number(upiStarting) || 0,
+        cashStarting: Number(cashStarting) || 0,
+        firstShop: firstShop.trim(),
         pin: pin.replace(/\D/g, '').slice(0, 4),
       });
     } finally {
@@ -36,7 +34,7 @@ export function WelcomeSetup({
   };
 
   return (
-    <section className="welcome-wrap" aria-label="Select or create your profile">
+    <section className="welcome-wrap" aria-label="Create your first profile">
       <div className="card welcome-card">
         <div className="welcome-head">
           <div className="brand-mark" style={{ width: 42, height: 42, fontSize: 20 }}>
@@ -44,150 +42,150 @@ export function WelcomeSetup({
           </div>
           <div>
             <h1 style={{ margin: 0, fontSize: 22, fontWeight: 800, letterSpacing: '-0.025em' }}>
-              {members.length > 0 ? 'Who is tracking?' : 'Welcome to SpendCrew'}
+              Welcome to SpendCrew
             </h1>
             <p className="card-subtitle" style={{ margin: '3px 0 0' }}>
-              {members.length > 0
-                ? 'Pick your profile or create a new one for yourself.'
-                : 'Create your profile to start tracking daily spends.'}
+              Start fresh with your own profile, then add your 6–8 friends anytime.
             </p>
           </div>
         </div>
 
-        {members.length > 0 && (
-          <div style={{ marginBottom: 18 }}>
-            <div className="field-label" style={{ marginBottom: 8 }}>
-              Crew Profiles ({members.length})
-            </div>
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(150px, 1fr))', gap: 10 }}>
-              {members.map((m) => (
+        <form onSubmit={handleSubmit}>
+          <div className="form-field">
+            <label className="field-label" htmlFor="welcome-name-input">
+              Your Name
+            </label>
+            <input
+              id="welcome-name-input"
+              type="text"
+              className="text-input"
+              placeholder="Enter your name"
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+              maxLength={30}
+              required
+              autoFocus
+            />
+          </div>
+
+          <div className="form-field">
+            <span className="field-label">Profile Color</span>
+            <div className="color-swatches">
+              {AVATAR_COLORS.map((c) => (
                 <button
-                  key={m.id}
+                  key={c}
                   type="button"
-                  className="btn-secondary"
-                  style={{
-                    justifyContent: 'flex-start',
-                    padding: '10px 12px',
-                    gap: 10,
-                    width: '100%',
-                  }}
-                  onClick={() => onSelectMember(m)}
-                >
-                  <span className="avatar-dot" style={{ backgroundColor: m.color }}>
-                    {m.name.slice(0, 1)}
-                  </span>
-                  <span style={{ fontWeight: 600, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                    {m.name}
-                  </span>
-                  {m.pin && <Lock size={12} style={{ marginLeft: 'auto', opacity: 0.7 }} />}
-                </button>
+                  className={`swatch ${color === c ? 'selected' : ''}`}
+                  style={{ backgroundColor: c }}
+                  onClick={() => setColor(c)}
+                  aria-label={`Select color ${c}`}
+                />
               ))}
             </div>
-
-            {!showCreate && (
-              <button
-                type="button"
-                className="btn-primary"
-                style={{ marginTop: 14 }}
-                onClick={() => setShowCreate(true)}
-              >
-                <UserPlus size={16} />
-                + New Friend Profile
-              </button>
-            )}
           </div>
-        )}
 
-        {isFormVisible && (
-          <form onSubmit={handleSubmit}>
-            {members.length > 0 && <div className="divider" />}
-
-            <div className="form-field">
-              <label className="field-label" htmlFor="welcome-name-input">
-                Your Name
+          <div className="inline-two">
+            <div>
+              <label className="field-label" htmlFor="welcome-daily-budget">
+                Daily Budget (₹)
               </label>
               <input
-                id="welcome-name-input"
-                type="text"
-                className="text-input"
-                placeholder="Enter your name"
-                value={name}
-                onChange={(e) => setName(e.target.value)}
-                maxLength={30}
-                required
-                autoFocus={members.length === 0}
+                id="welcome-daily-budget"
+                type="number"
+                min="0"
+                className="text-input mono"
+                value={dailyBudget}
+                onChange={(e) => setDailyBudget(e.target.value)}
               />
             </div>
-
-            <div className="form-field">
-              <span className="field-label">Profile Color</span>
-              <div className="color-swatches">
-                {AVATAR_COLORS.map((c) => (
-                  <button
-                    key={c}
-                    type="button"
-                    className={`swatch ${color === c ? 'selected' : ''}`}
-                    style={{ backgroundColor: c }}
-                    onClick={() => setColor(c)}
-                    aria-label={`Select color ${c}`}
-                  />
-                ))}
-              </div>
+            <div>
+              <label className="field-label" htmlFor="welcome-monthly-budget">
+                Monthly Budget (₹)
+              </label>
+              <input
+                id="welcome-monthly-budget"
+                type="number"
+                min="0"
+                className="text-input mono"
+                value={monthlyBudget}
+                onChange={(e) => setMonthlyBudget(e.target.value)}
+              />
             </div>
+          </div>
 
-            <div className="inline-two">
-              <div>
-                <label className="field-label" htmlFor="welcome-daily-budget">
-                  Daily Budget (₹)
-                </label>
-                <input
-                  id="welcome-daily-budget"
-                  type="number"
-                  min="0"
-                  className="text-input mono"
-                  value={dailyBudget}
-                  onChange={(e) => setDailyBudget(e.target.value)}
-                />
-              </div>
-              <div>
-                <label className="field-label" htmlFor="welcome-pin">
-                  4-Digit PIN (optional)
-                </label>
-                <input
-                  id="welcome-pin"
-                  type="password"
-                  inputMode="numeric"
-                  maxLength={4}
-                  className="text-input mono"
-                  placeholder="Leave blank for none"
-                  value={pin}
-                  onChange={(e) => setPin(e.target.value.replace(/\D/g, '').slice(0, 4))}
-                />
-              </div>
+          <div className="inline-two">
+            <div>
+              <label className="field-label" htmlFor="welcome-upi-start" style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
+                <Wallet size={12} /> Starting UPI Balance (₹, optional)
+              </label>
+              <input
+                id="welcome-upi-start"
+                type="number"
+                min="0"
+                className="text-input mono"
+                placeholder="0"
+                value={upiStarting}
+                onChange={(e) => setUpiStarting(e.target.value)}
+              />
             </div>
+            <div>
+              <label className="field-label" htmlFor="welcome-cash-start">
+                Starting Cash in Hand (₹, optional)
+              </label>
+              <input
+                id="welcome-cash-start"
+                type="number"
+                min="0"
+                className="text-input mono"
+                placeholder="0"
+                value={cashStarting}
+                onChange={(e) => setCashStarting(e.target.value)}
+              />
+            </div>
+          </div>
 
-            <div style={{ display: 'flex', gap: 10 }}>
-              <button
-                id="welcome-create-btn"
-                type="submit"
-                className="btn-primary"
-                disabled={!name.trim() || submitting}
-              >
-                <UserPlus size={16} />
-                {submitting ? 'Creating...' : 'Start Tracking'}
-              </button>
-              {members.length > 0 && (
-                <button
-                  type="button"
-                  className="btn-secondary"
-                  onClick={() => setShowCreate(false)}
-                >
-                  Cancel
-                </button>
-              )}
+          <div className="inline-two">
+            <div>
+              <label className="field-label" htmlFor="welcome-shop" style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
+                <Store size={12} /> Month-End Tab Shop (optional)
+              </label>
+              <input
+                id="welcome-shop"
+                type="text"
+                className="text-input"
+                placeholder="e.g., Tea stall or canteen"
+                value={firstShop}
+                onChange={(e) => setFirstShop(e.target.value)}
+                maxLength={36}
+              />
             </div>
-          </form>
-        )}
+            <div>
+              <label className="field-label" htmlFor="welcome-pin">
+                4-Digit Privacy PIN (optional)
+              </label>
+              <input
+                id="welcome-pin"
+                type="password"
+                inputMode="numeric"
+                maxLength={4}
+                className="text-input mono"
+                placeholder="Leave blank for none"
+                value={pin}
+                onChange={(e) => setPin(e.target.value.replace(/\D/g, '').slice(0, 4))}
+              />
+            </div>
+          </div>
+
+          <button
+            id="welcome-create-btn"
+            type="submit"
+            className="btn-primary"
+            disabled={!name.trim() || submitting}
+          >
+            <UserPlus size={16} />
+            {submitting ? 'Creating Profile...' : 'Start Tracking'}
+          </button>
+        </form>
 
         <div className="divider" />
 
@@ -195,12 +193,12 @@ export function WelcomeSetup({
           <span className="card-subtitle" style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
             <Sparkles size={13} />
             {syncMode === 'cloud'
-              ? 'Live Firebase room — everyone gets their own private ledger.'
-              : 'Connect Firebase to sync across your friends’ phones.'}
+              ? 'Connected to live Firebase room — profiles sync across all phones.'
+              : 'Want 6–8 friends to sync live across phones?'}
           </span>
           <button type="button" className="btn-secondary" onClick={onOpenCloudSync}>
             <Cloud size={14} />
-            {syncMode === 'cloud' ? 'Room & Invite' : 'Connect Sync'}
+            {syncMode === 'cloud' ? 'Room & Invite Link' : 'Connect Firebase Sync'}
           </button>
         </div>
       </div>

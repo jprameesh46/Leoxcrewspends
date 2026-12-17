@@ -1,6 +1,7 @@
 import { useState, useMemo } from 'react';
 import { SlidersHorizontal } from 'lucide-react';
 import { DEFAULT_CATEGORIES } from '../data/defaults';
+import { SpendingWheel } from './SpendingWheel';
 import {
   formatINR,
   toLocalDateKey,
@@ -230,14 +231,15 @@ export function SpendingOverview({ activeMember, expenses, onOpenProfileSettings
         </div>
 
         <div>
-          <h3 className="sub-heading">By Category</h3>
-          {categoryBreakdown.length === 0 ? (
-            <p className="card-subtitle" style={{ marginTop: 8 }}>
-              No expenses recorded in this period yet.
-            </p>
-          ) : (
-            <div className="cat-breakdown">
-              {categoryBreakdown.slice(0, 5).map((cat) => (
+          <h3 className="sub-heading">Spending Wheel</h3>
+          <SpendingWheel
+            breakdown={categoryBreakdown}
+            total={periodTotal}
+            score={Math.max(0, 100 - Math.min(100, Math.round((todayTotal / dailyBudget) * 100)))}
+          />
+          {categoryBreakdown.length > 0 && (
+            <div className="cat-breakdown" style={{ marginTop: 12 }}>
+              {categoryBreakdown.slice(0, 4).map((cat) => (
                 <div key={cat.id}>
                   <div className="cat-row-top">
                     <span className="cat-row-name">

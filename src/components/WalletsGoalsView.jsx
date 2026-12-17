@@ -371,11 +371,30 @@ export function WalletsGoalsView({
               return (
                 <div key={goal.id} className="goal-card">
                   <div className="shop-card-top" style={{ marginBottom: 10 }}>
-                    <div>
-                      <h3 className="card-title">{goal.title}</h3>
-                      <span className="card-subtitle">
-                        {reached ? 'Goal reached!' : `${formatINR(remaining)} to go`}
-                      </span>
+                    <div className="goal-ring-head">
+                      <svg viewBox="0 0 44 44" className="goal-ring-svg" aria-hidden="true">
+                        <circle cx="22" cy="22" r="18" fill="none" stroke="rgba(255,255,255,0.14)" strokeWidth="4" />
+                        <circle
+                          cx="22"
+                          cy="22"
+                          r="18"
+                          fill="none"
+                          stroke={goal.color || 'var(--accent)'}
+                          strokeWidth="4"
+                          strokeLinecap="round"
+                          strokeDasharray={`${(pct / 100) * 113.1} 113.1`}
+                          transform="rotate(-90 22 22)"
+                        />
+                        <text x="22" y="25" textAnchor="middle" fill="var(--text-primary)" fontSize="10" fontWeight="800" className="mono">
+                          {pct}%
+                        </text>
+                      </svg>
+                      <div>
+                        <h3 className="card-title serif-title" style={{ fontSize: 18 }}>{goal.title}</h3>
+                        <span className="card-subtitle">
+                          {reached ? 'Goal reached!' : `${formatINR(remaining)} to go`}
+                        </span>
+                      </div>
                     </div>
                     <button
                       type="button"

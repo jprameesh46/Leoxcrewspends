@@ -30,11 +30,17 @@ function computeMemberStats(member, allExpenses, last7Keys) {
     }
   }
 
+  const dayStates = last7Keys.map((d) => {
+    const spent = byDate[d.key] || 0;
+    return spent > dailyBudget ? 'over' : 'on';
+  });
+
   const disciplinePct = Math.round((daysUnderBudget / last7Keys.length) * 100);
   return {
     member,
     streak,
     disciplinePct,
+    dayStates,
     total7Days,
     loggedDays,
     entryCount: mine.length,
@@ -159,6 +165,11 @@ export function CrewBoardView({
                       {row.isMasked && !isMe
                         ? 'Private ledger · ranked on discipline'
                         : `7d spend: ${formatINR(row.total7Days)} · ${row.entryCount} total entries`}
+                    </div>
+                    <div className="seg-bar-row" title="Last 7 days budget discipline">
+                      {row.dayStates.map((st, sIdx) => (
+                        <span key={sIdx} className={`seg-cell ${st}`} />
+                      ))}
                     </div>
                   </div>
                 </div>

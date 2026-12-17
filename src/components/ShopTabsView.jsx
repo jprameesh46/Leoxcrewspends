@@ -17,6 +17,7 @@ import {
   evaluateAmountExpression,
 } from '../utils/calc';
 import { guessCategory } from '../utils/smartParser';
+import { SlideToConfirm } from './SlideToConfirm';
 
 export function ShopTabsView({
   activeMember,
@@ -336,15 +337,11 @@ export function ShopTabsView({
                       </div>
                     </div>
                   </div>
-                  <button
-                    type="button"
-                    className="btn-primary"
-                    onClick={() => handleConfirmSettle(shop)}
+                  <SlideToConfirm
+                    label={`Slide to settle ${formatINR(evaluateAmountExpression(settleAmountInput) || 0)} via ${settleMode}`}
                     disabled={!evaluateAmountExpression(settleAmountInput)}
-                  >
-                    <CheckCircle2 size={15} />
-                    Confirm Payment ({formatINR(evaluateAmountExpression(settleAmountInput) || 0)} via {settleMode})
-                  </button>
+                    onConfirm={() => handleConfirmSettle(shop)}
+                  />
                 </div>
               )}
 

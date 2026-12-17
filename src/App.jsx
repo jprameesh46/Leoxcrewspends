@@ -1,15 +1,15 @@
 import { useState, useEffect, useCallback, useMemo } from 'react';
 import {
   Cloud,
-  Sun,
-  Moon,
+  Palette,
   Users,
   Lock,
-  LogOut,
   SlidersHorizontal,
   Calculator,
   Store,
+  Wallet,
   Trophy,
+  Share2,
 } from 'lucide-react';
 import { useCrewStore } from './hooks/useCrewStore';
 import { SmartQuickBar } from './components/SmartQuickBar';
@@ -17,32 +17,38 @@ import { ExpenseForm } from './components/ExpenseForm';
 import { SpendingOverview } from './components/SpendingOverview';
 import { ExpenseFeed } from './components/ExpenseFeed';
 import { ShopTabsView } from './components/ShopTabsView';
+import { WalletsGoalsView } from './components/WalletsGoalsView';
 import { CrewBoardView } from './components/CrewBoardView';
+import { RecapCardView } from './components/RecapCardView';
 import { CrewModal } from './components/CrewModal';
 import { CloudSyncModal } from './components/CloudSyncModal';
 import { PinPromptModal } from './components/PinPromptModal';
 import { WelcomeSetup } from './components/WelcomeSetup';
+import { LookSheet } from './components/LookSheet';
 import { formatINR } from './utils/calc';
 
-const THEME_KEY = 'spendcrew_theme_v1';
+const LOOK_KEY = 'spendcrew_look_v1';
+const DEFAULT_LOOK = { theme: 'ocean', accent: 'cyan', glass: 72, dimming: 0 };
 
 const NAV_TABS = [
   { id: 'track', label: 'Track', icon: Calculator },
-  { id: 'tabs', label: 'Shop Tabs', icon: Store },
-  { id: 'crew', label: 'Crew & Spots', icon: Trophy },
+  { id: 'tabs', label: 'Tabs', icon: Store },
+  { id: 'wallets', label: 'Wallets', icon: Wallet },
+  { id: 'crew', label: 'Crew', icon: Trophy },
+  { id: 'recap', label: 'Recap', icon: Share2 },
 ];
 
 export default function App() {
   const store = useCrewStore();
 
-  const [theme, setTheme] = useState(() => {
+  const [look, setLook] = useState(() => {
     try {
-      const saved = localStorage.getItem(THEME_KEY);
-      if (saved === 'dark' || saved === 'light') return saved;
+      const saved = JSON.parse(localStorage.getItem(LOOK_KEY) || 'null');
+      if (saved && saved.theme) return { ...DEFAULT_LOOK, ...saved };
     } catch {
       // ignore
     }
-    return 'dark';
+    return DEFAULT_LOOK;
   });
 
   const [activeTab, setActiveTab] = useState('track');
@@ -50,18 +56,33 @@ export default function App() {
   const [prefillPlace, setPrefillPlace] = useState('');
   const [crewModal, setCrewModal] = useState({ open: false, tab: 'crew' });
   const [syncModalOpen, setSyncModalOpen] = useState(false);
+  const [lookOpen, setLookOpen] = useState(false);
   const [pinTarget, setPinTarget] = useState(null);
   const [unlockedIds, setUnlockedIds] = useState(() => new Set());
   const [toast, setToast] = useState(null);
+  const [installPrompt, setInstallPrompt] = useState(null);
 
   useEffect(() => {
-    document.documentElement.setAttribute('data-theme', theme);
+    const root = document.documentElement;
+    root.setAttribute('data-theme', look.theme);
+    root.setAttribute('data-accent', look.accent);
+    root.style.setProperty('--glass-alpha', String((look.glass ?? 72) / 100));
+    root.style.setProperty('--dim-alpha', String((look.dimming ?? 0) / 100));
     try {
-      localStorage.setItem(THEME_KEY, theme);
+      localStorage.setItem(LOOK_KEY, JSON.stringify(look));
     } catch {
       // ignore
     }
-  }, [theme]);
+  }, [look]);
+
+  useEffect(() => {
+    const handler = (e) => {
+      e.preventDefault();
+      setInstallPrompt(e);
+    };
+    window.addEventListener('beforeinstallprompt', handler);
+    return () => window.removeEventListener('beforeinstallprompt', handler);
+  }, []);
 
   const showToast = useCallback((message, undoItem = null) => {
     setToast({ message, undoItem, ts: Date.now() });
@@ -73,7 +94,6 @@ export default function App() {
     return () => clearTimeout(timer);
   }, [toast]);
 
-  // Compute pending month-end shop tab due for the active member (shown as badge on Shop Tabs nav!)
   const pendingTabDue = useMemo(() => {
     const gross = store.activeExpenses
       .filter((e) => e.paymentMode === 'Tab' && !e.tabSettled)
@@ -84,7 +104,6 @@ export default function App() {
     return Math.max(0, Math.round((gross - partial) * 100) / 100);
   }, [store.activeExpenses, store.activeMember]);
 
-  // Suggest known places/shops across the crew in the Place autocomplete input
   const knownPlaces = useMemo(() => {
     const set = new Set();
     (store.activeMember?.shops || []).forEach((s) => set.add(s.name));
@@ -97,32 +116,17 @@ export default function App() {
 
   const handleSelectMember = useCallback(
     (member) => {
-      if (!member) return;
+      if (!member || member.id === store.activeMemberId) return;
       if (member.pin && !unlockedIds.has(member.id)) {
         setPinTarget(member);
         return;
       }
-      if (member.id === store.activeMemberId) return;
       setEditingExpense(null);
       setPrefillPlace('');
       store.setActiveMemberId(member.id);
     },
     [store, unlockedIds]
   );
-
-  const handleSwitchProfile = useCallback(() => {
-    if (store.activeMember?.id) {
-      setUnlockedIds((prev) => {
-        if (!prev.has(store.activeMember.id)) return prev;
-        const next = new Set(prev);
-        next.delete(store.activeMember.id);
-        return next;
-      });
-    }
-    setEditingExpense(null);
-    setPrefillPlace('');
-    store.logoutMember();
-  }, [store]);
 
   const handlePinUnlocked = (memberId) => {
     setUnlockedIds((prev) => {
@@ -172,8 +176,16 @@ export default function App() {
     setToast(null);
   };
 
-  const isLockedProfile = Boolean(store.activeMember?.pin && !unlockedIds.has(store.activeMember.id));
-  const showWelcome = !store.activeMember || isLockedProfile;
+  const handleInstallApp = async () => {
+    if (!installPrompt) return;
+    installPrompt.prompt();
+    try {
+      await installPrompt.userChoice;
+    } catch {
+      // ignore
+    }
+    setInstallPrompt(null);
+  };
 
   const syncLabel =
     store.syncMode === 'cloud'
@@ -199,12 +211,45 @@ export default function App() {
               ₹
             </div>
             <div>
-              <div className="brand-title">SpendCrew</div>
-              <span className="brand-sub">Personal daily trackers for your whole crew</span>
+              <div className="brand-title serif-title" style={{ fontSize: 20 }}>
+                SpendCrew
+              </div>
+              <span className="brand-sub">Personal daily trackers for your crew</span>
             </div>
           </div>
 
           <div className="topbar-actions">
+            {store.members.length > 0 && (
+              <button
+                type="button"
+                className="avatar-stack"
+                onClick={() => setCrewModal({ open: true, tab: 'crew' })}
+                title="Manage Crew"
+              >
+                <span className="avatar-stack-dots">
+                  {store.members.slice(0, 4).map((m) => (
+                    <span key={m.id} className="avatar-dot" style={{ backgroundColor: m.color }}>
+                      {m.name.slice(0, 1)}
+                    </span>
+                  ))}
+                </span>
+                <span className="mono" style={{ fontSize: 11.5, fontWeight: 700 }}>
+                  {store.members.length}
+                </span>
+              </button>
+            )}
+
+            <button
+              id="look-theme-btn"
+              type="button"
+              className="sync-btn"
+              onClick={() => setLookOpen(true)}
+              title="Customize theme, accent & glass look"
+            >
+              <Palette size={14} />
+              <span>Look</span>
+            </button>
+
             <button
               id="cloud-sync-btn"
               type="button"
@@ -216,22 +261,11 @@ export default function App() {
               <Cloud size={14} />
               <span>{syncLabel}</span>
             </button>
-
-            <button
-              id="theme-toggle-btn"
-              type="button"
-              className="icon-btn"
-              onClick={() => setTheme((t) => (t === 'light' ? 'dark' : 'light'))}
-              aria-label={`Switch to ${theme === 'light' ? 'dark' : 'light'} mode`}
-              title="Toggle theme"
-            >
-              {theme === 'light' ? <Moon size={16} /> : <Sun size={16} />}
-            </button>
           </div>
         </div>
       </header>
 
-      {store.members.length > 0 && !showWelcome && (
+      {store.members.length > 0 && (
         <nav className="crew-strip-wrap" aria-label="Switch friend profile">
           <div className="crew-strip">
             <span className="crew-label">Crew ({store.members.length})</span>
@@ -268,19 +302,12 @@ export default function App() {
       )}
 
       <main className="main-container">
-        {showWelcome ? (
+        {!store.activeMember ? (
           <WelcomeSetup
-            members={store.members}
             syncMode={store.syncMode}
-            onSelectMember={handleSelectMember}
-            onCreateMember={async (data) => {
+            onCreateFirstMember={async (data) => {
               const created = await store.addMember(data);
-              if (created) {
-                if (created.pin) {
-                  setUnlockedIds((prev) => new Set(prev).add(created.id));
-                }
-                showToast(`Welcome, ${created.name}!`);
-              }
+              if (created) showToast(`Welcome, ${created.name}!`);
             }}
             onOpenCloudSync={() => setSyncModalOpen(true)}
           />
@@ -295,10 +322,12 @@ export default function App() {
                   {store.activeMember.name.slice(0, 1)}
                 </span>
                 <div>
-                  <h1>{store.activeMember.name}&apos;s Daily Tracker</h1>
+                  <h1 className="serif-title" style={{ fontSize: 28 }}>
+                    {store.activeMember.name}&apos;s Daily Tracker
+                  </h1>
                   <p>
                     Private ledger · Daily limit{' '}
-                    <span className="mono">{formatINR(store.activeMember.dailyBudget || 350)}</span>
+                    <span className="mono">{formatINR(store.activeMember.dailyBudget || 300)}</span>
                     {pendingTabDue > 0 ? ` · Month-end tabs ${formatINR(pendingTabDue)}` : ''}
                     {store.activeMember.pin ? ' · PIN locked' : ''}
                   </p>
@@ -314,41 +343,8 @@ export default function App() {
                   <SlidersHorizontal size={14} />
                   Profile &amp; Budget
                 </button>
-                <button
-                  type="button"
-                  className="btn-secondary"
-                  onClick={handleSwitchProfile}
-                  title="Switch or lock profile"
-                >
-                  <LogOut size={14} />
-                  Switch
-                </button>
               </div>
             </div>
-
-            {/* 5-Tab Workspace Switcher */}
-            <nav className="view-tabs-bar" aria-label="App sections">
-              {NAV_TABS.map((t) => {
-                const Icon = t.icon;
-                const isActive = activeTab === t.id;
-                return (
-                  <button
-                    key={t.id}
-                    id={`nav-tab-${t.id}`}
-                    type="button"
-                    className={`view-tab-btn ${isActive ? 'active' : ''}`}
-                    onClick={() => setActiveTab(t.id)}
-                    aria-current={isActive ? 'page' : undefined}
-                  >
-                    <Icon size={15} />
-                    <span>{t.label}</span>
-                    {t.id === 'tabs' && pendingTabDue > 0 && (
-                      <span className="tab-due-badge">{formatINR(pendingTabDue)}</span>
-                    )}
-                  </button>
-                );
-              })}
-            </nav>
 
             {activeTab === 'track' && (
               <>
@@ -425,6 +421,29 @@ export default function App() {
               />
             )}
 
+            {activeTab === 'wallets' && (
+              <WalletsGoalsView
+                activeMember={store.activeMember}
+                expenses={store.activeExpenses}
+                onUpdateWallets={async (patch) => {
+                  await store.updateWallets(patch);
+                  showToast('Wallet balance updated');
+                }}
+                onAddGoal={async (goalData) => {
+                  const created = await store.addGoal(goalData);
+                  if (created) showToast(`Created goal jar: ${created.title}`);
+                }}
+                onContributeGoal={async (goalId, delta) => {
+                  await store.contributeGoal(goalId, delta);
+                  showToast(`Added ${formatINR(delta)} to savings jar`);
+                }}
+                onDeleteGoal={async (goalId) => {
+                  await store.deleteGoal(goalId);
+                  showToast('Goal jar removed');
+                }}
+              />
+            )}
+
             {activeTab === 'crew' && (
               <CrewBoardView
                 members={store.members}
@@ -443,9 +462,53 @@ export default function App() {
               />
             )}
 
+            {activeTab === 'recap' && (
+              <RecapCardView
+                activeMember={store.activeMember}
+                expenses={store.activeExpenses}
+                installPrompt={installPrompt}
+                onInstallApp={handleInstallApp}
+              />
+            )}
           </>
         )}
       </main>
+
+      {/* Floating Pill Bottom Dock (Screenshot 102248) */}
+      {store.activeMember && (
+        <div className="bottom-dock-wrap">
+          <nav className="bottom-dock" aria-label="Main navigation">
+            {NAV_TABS.map((t) => {
+              const Icon = t.icon;
+              const isActive = activeTab === t.id;
+              return (
+                <button
+                  key={t.id}
+                  id={`nav-tab-${t.id}`}
+                  type="button"
+                  className={`dock-item ${isActive ? 'active' : ''}`}
+                  onClick={() => setActiveTab(t.id)}
+                  aria-current={isActive ? 'page' : undefined}
+                >
+                  <Icon size={17} strokeWidth={2.2} />
+                  <span>{t.label}</span>
+                  {t.id === 'tabs' && pendingTabDue > 0 && (
+                    <span className="dock-badge">₹</span>
+                  )}
+                </button>
+              );
+            })}
+          </nav>
+        </div>
+      )}
+
+      <LookSheet
+        isOpen={lookOpen}
+        look={look}
+        onChangeLook={(patch) => setLook((prev) => ({ ...prev, ...patch }))}
+        onResetLook={() => setLook(DEFAULT_LOOK)}
+        onClose={() => setLookOpen(false)}
+      />
 
       <CrewModal
         isOpen={crewModal.open}

@@ -77,7 +77,7 @@ export function useCrewStore() {
     } catch {
       // ignore
     }
-    return '';
+    return initialLocal.members[0]?.id || '';
   });
 
   const [firebaseConfig, setFirebaseConfig] = useState(() => loadSavedFirebaseConfig());
@@ -89,19 +89,11 @@ export function useCrewStore() {
   const setActiveMemberId = useCallback((id) => {
     setActiveMemberIdState(id);
     try {
-      if (id) {
-        localStorage.setItem(ACTIVE_MEMBER_KEY, id);
-      } else {
-        localStorage.removeItem(ACTIVE_MEMBER_KEY);
-      }
+      localStorage.setItem(ACTIVE_MEMBER_KEY, id);
     } catch {
       // ignore
     }
   }, []);
-
-  const logoutMember = useCallback(() => {
-    setActiveMemberId('');
-  }, [setActiveMemberId]);
 
   // Persist local mode changes & listen for multi-tab updates
   useEffect(() => {
@@ -171,7 +163,7 @@ export function useCrewStore() {
     };
   }, [firebaseConfig, roomCode]);
 
-  const activeMember = members.find((m) => m.id === activeMemberId) || null;
+  const activeMember = members.find((m) => m.id === activeMemberId) || members[0] || null;
   const effectiveActiveId = activeMember?.id || '';
 
   // --- Member Helpers ---
@@ -547,7 +539,6 @@ export function useCrewStore() {
     activeMemberId: effectiveActiveId,
     activeExpenses,
     setActiveMemberId,
-    logoutMember,
     addExpense,
     addExpensesBatch,
     updateExpense,
